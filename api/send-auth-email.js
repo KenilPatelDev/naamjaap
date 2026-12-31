@@ -274,6 +274,27 @@ module.exports = async function handler(req, res) {
       } catch (initErr) {
         adminInitError = String(initErr && initErr.message ? initErr.message : 'init failed').slice(0, 140);
       }
+      const fromRaw = cleanEnv(process.env.EMAIL_FROM || process.env.SMTP_USER);
+      const fromDomainMatch = fromRaw.match(/@([^>\s]+)/);
+      const emailFromDomain = fromDomainMatch ? fromDomainMatch[1].toLowerCase() : '';
+      const resendKey = cleanEnv(process.env.RESEND_API_KEY);
+      let resendDomains = null;
+      let resendCheckError = '';
+      if (resendKey) {
+        try {
+          const r = await fetch('https://api.resend.com/domains', {
+            headers: { Authorization: `Bearer ${resendKey}` }
+          });
+          const j = await r.json().catch(() => null);
+          if (r.ok && j && Array.isArray(j.data)) {
+            resendDomains = j.data.map(d => ({ name: d.name, status: d.status }));
+          } else {
+            resendCheckError = `HTTP ${r.status}: ${j && j.message ? j.message : 'could not list domains'}`.slice(0, 140);
+          }
+        } catch (e) {
+          resendCheckError = String(e && e.message ? e.message : 'fetch failed').slice(0, 140);
+        }
+      }
       return res.status(200).json({
         ok: true,
         ready: adminInitOk && hasMailTransport(),
@@ -281,9 +302,12 @@ module.exports = async function handler(req, res) {
         hasServiceAccountJson: Boolean(cleanEnv(process.env.FIREBASE_SERVICE_ACCOUNT)),
         hasFirebaseIndividualVars: Boolean(cleanEnv(process.env.FIREBASE_PROJECT_ID) && cleanEnv(process.env.FIREBASE_CLIENT_EMAIL) && cleanEnv(process.env.FIREBASE_PRIVATE_KEY)),
         ...(adminInitError ? { adminInitError } : {}),
-        resend: Boolean(cleanEnv(process.env.RESEND_API_KEY)),
+        resend: Boolean(resendKey),
         smtp: Boolean(cleanEnv(process.env.SMTP_HOST) && cleanEnv(process.env.SMTP_USER) && cleanEnv(process.env.SMTP_PASS)),
-        hasEmailFrom: Boolean(cleanEnv(process.env.EMAIL_FROM || process.env.SMTP_USER)),
+        hasEmailFrom: Boolean(fromRaw),
+        ...(emailFromDomain ? { emailFromDomain } : {}),
+        ...(resendDomains ? { resendDomains } : {}),
+        ...(resendCheckError ? { resendCheckError } : {}),
         appUrl: resolveAppBaseUrl(req)
       });
     }
