@@ -1,5 +1,6 @@
-const CACHE_NAME = 'naam-jaap-v13';
+const CACHE_NAME = 'naam-jaap-v14';
 const ASSETS = [
+  './',
   './index.html',
   './naam-jaap-counter-web.manifest.json'
 ];
@@ -28,7 +29,7 @@ self.addEventListener('fetch', event => {
   const isSameOrigin = url.origin === self.location.origin;
   const isHtml = req.headers.get('accept')?.includes('text/html');
 
-  if (isSameOrigin && (isHtml || url.pathname.endsWith('/index.html') || url.pathname.endsWith('naam-jaap-counter-web.manifest.json'))) {
+  if (isSameOrigin && (isHtml || url.pathname === '/' || url.pathname.endsWith('/index.html') || url.pathname.endsWith('naam-jaap-counter-web.manifest.json'))) {
     // Network-first for HTML/manifest so updates arrive quickly
     event.respondWith(
       fetch(req).then(res => {
