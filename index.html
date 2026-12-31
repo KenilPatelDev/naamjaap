@@ -346,6 +346,7 @@ body::before{content:'';position:fixed;inset:0;z-index:0;
   box-shadow:0 -6px 20px rgba(92,52,18,0.08);
 }
 .nav-btn{
+  min-width:0;
   border:1px solid transparent;
   background:transparent;
   border-radius:12px;
@@ -361,6 +362,7 @@ body::before{content:'';position:fixed;inset:0;z-index:0;
   font-family:'Cinzel',serif;
   font-size:9px;font-weight:600;letter-spacing:0.9px;
   text-transform:uppercase;line-height:1;
+  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
 .nav-btn.active{
   background:rgba(var(--accentRGB),0.14);
@@ -394,13 +396,6 @@ header{
 .user-btn{justify-self:end;}
 .user-icon{display:block;}
 .icon-btn:active,.user-btn:active{transform:scale(0.94);}
-.auth-status{
-  display:inline-flex;align-items:center;gap:5px;
-  font-size:10px;font-weight:500;color:var(--textSoft);letter-spacing:0.6px;
-  margin-top:2px;padding:2px 9px;border-radius:999px;
-  background:var(--surface);border:1px solid rgba(var(--accentRGB),0.16);
-  max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-}
 .om{font-family:'Noto Serif Devanagari',serif;font-size:28px;color:var(--lg);display:block;line-height:1;
   animation:glow 3s ease-in-out infinite;
   text-shadow:0 0 18px rgba(245,200,66,0.6),0 0 36px rgba(245,200,66,0.3);}
@@ -600,7 +595,6 @@ header{
   header{padding:6px var(--side) 4px;}
   .om{font-size:22px;}
   .title{font-size:14px;}
-  .auth-status{font-size:10px;padding:1px 8px;}
   .date-strip{margin:0 var(--side) 5px;padding:4px 10px;}
   .mantra-select{margin:0 var(--side) 7px;padding:5px 9px;}
   .mantra-dropdown{min-height:36px;padding:4px 8px;}
@@ -1456,7 +1450,6 @@ header{
     <div class="header-center">
       <span class="om">ॐ</span>
       <div class="title">Naam Jaap</div>
-      <div class="auth-status" id="authStatus">Guest</div>
     </div>
   </header>
 
@@ -1980,9 +1973,9 @@ header{
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19h3v-7H5v7zm5.5 0h3V5h-3v14zM16 19h3v-10h-3v10z"/></svg>
       <span class="nav-lbl">Insights</span>
     </button>
-    <button class="nav-btn" data-tab="account" onclick="switchTab('account')" aria-label="Account">
+    <button class="nav-btn" id="navAccountBtn" data-tab="account" onclick="switchTab('account')" aria-label="Account">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4.2 3.6-7 8-7s8 2.8 8 7"/></svg>
-      <span class="nav-lbl">Account</span>
+      <span class="nav-lbl" id="navAccountLbl">Account</span>
     </button>
   </nav>
 </div>
@@ -5454,9 +5447,22 @@ function submitAuth() {
   if (mode === 'signin') authSignIn();
   else authSignUp();
 }
+function getNavAccountLabel(isAuthed, label) {
+  if (!isAuthed) return 'Account';
+  const fn = String((typeof PROFILE !== 'undefined' && PROFILE.firstName) || '').trim();
+  if (fn) return fn;
+  const dn = String((FB.user && FB.user.displayName) || '').trim();
+  if (dn) return dn.split(/\s+/)[0];
+  const src = String(label || '').trim();
+  if (src && src !== 'Signed In' && !src.includes('@')) return src.split(/\s+/)[0];
+  return 'Account';
+}
 function setAuthUI(isAuthed, label) {
-  const status = document.getElementById('authStatus');
-  if (status) status.textContent = isAuthed ? label : 'Guest';
+  const navLbl = document.getElementById('navAccountLbl');
+  const navBtn = document.getElementById('navAccountBtn');
+  const nextLabel = getNavAccountLabel(isAuthed, label);
+  if (navLbl) navLbl.textContent = nextLabel;
+  if (navBtn) navBtn.setAttribute('aria-label', isAuthed ? `Account (${nextLabel})` : 'Account');
   const auto = document.getElementById('autoSaveBadge');
   if (auto) auto.style.display = isAuthed ? '' : 'none';
 }
