@@ -1,4 +1,4 @@
-const CACHE_NAME = 'naam-jaap-v21';
+const CACHE_NAME = 'naam-jaap-v25';
 const ASSETS = [
   './',
   './index.html',
