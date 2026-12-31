@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-visual">
 <link rel="icon" type="image/svg+xml" href="./assets/icons/om-icon.svg?v=2">
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/om-icon-192.png?v=2">
 <link rel="apple-touch-icon" href="./assets/icons/om-icon-180.png?v=2">
@@ -127,7 +127,7 @@
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
 button:focus:not(:focus-visible),select:focus:not(:focus-visible){outline:none;}
 button:focus-visible{outline:2px solid rgba(var(--accentRGB),0.55);outline-offset:-2px;}
-html,body{width:100%;height:100%;height:100dvh;font-family:'Plus Jakarta Sans','Lato',-apple-system,BlinkMacSystemFont,sans-serif;background:var(--bg);color:var(--cream);overflow:hidden;position:relative;}
+html,body{width:100%;height:100%;margin:0;padding:0;font-family:'Plus Jakarta Sans','Lato',-apple-system,BlinkMacSystemFont,sans-serif;background:var(--bg);color:var(--cream);overflow:hidden;position:fixed;inset:0;overscroll-behavior:none;}
 body{-webkit-text-size-adjust:100%;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}
 input,textarea,select{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default;}
 body::before{content:'';position:fixed;inset:0;z-index:0;
@@ -250,8 +250,7 @@ body::before{content:'';position:fixed;inset:0;z-index:0;
   width:100%;
   max-width:460px;
   margin:0 auto;
-  height:100vh;
-  height:100dvh;
+  height:100%;
   z-index:85;
   pointer-events:none;
   overflow:hidden;
@@ -286,7 +285,7 @@ body::before{content:'';position:fixed;inset:0;z-index:0;
   flex-direction:column;
   overflow-y:auto;overflow-x:hidden;
   padding-top:6px;
-  padding-bottom:12px;
+  padding-bottom:calc(12px + var(--kb-pad,0px));
 }
 .tab-pane.active{display:flex;}
 .tab-pane::-webkit-scrollbar{display:none;}
@@ -296,7 +295,7 @@ body::before{content:'';position:fixed;inset:0;z-index:0;
   gap:10px;
 }
 .tab-pane.tab-pane-padded{
-  padding:4px var(--side) 14px;
+  padding:4px var(--side) calc(14px + var(--kb-pad,0px));
   gap:12px;
 }
 .tab-section-title{
@@ -6750,6 +6749,56 @@ setInterval(checkDateRollover, 60000);
 
 // ── Experience init ───────────────────────────────────
 loadExp();
+
+function setupViewportStability() {
+  const root = document.documentElement;
+  function resetRootScroll() {
+    if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+    if (root.scrollTop) root.scrollTop = 0;
+    if (document.body && document.body.scrollTop) document.body.scrollTop = 0;
+  }
+  function isTextInputEl(el) {
+    return !!(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA'));
+  }
+  function updateKeyboardPad() {
+    const vv = window.visualViewport;
+    const active = document.activeElement;
+    let kb = 0;
+    if (vv && isTextInputEl(active)) {
+      const diff = Math.round(window.innerHeight - vv.height - (vv.offsetTop || 0));
+      if (diff > 110) kb = diff;
+    }
+    root.style.setProperty('--kb-pad', kb ? `${kb}px` : '0px');
+    resetRootScroll();
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', updateKeyboardPad);
+    window.visualViewport.addEventListener('scroll', resetRootScroll);
+  }
+  window.addEventListener('scroll', resetRootScroll, { passive: true });
+  window.addEventListener('orientationchange', () => setTimeout(updateKeyboardPad, 120));
+  window.addEventListener('pageshow', updateKeyboardPad);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) setTimeout(updateKeyboardPad, 80);
+  });
+  document.addEventListener('focusin', (e) => {
+    if (isTextInputEl(e.target)) {
+      setTimeout(() => {
+        updateKeyboardPad();
+        try { e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch(_) {}
+      }, 120);
+    }
+  });
+  document.addEventListener('focusout', () => {
+    setTimeout(() => {
+      if (!isTextInputEl(document.activeElement)) {
+        root.style.setProperty('--kb-pad', '0px');
+        resetRootScroll();
+      }
+    }, 80);
+  });
+}
+setupViewportStability();
 
 // ── PWA service worker ────────────────────────────────
 if ('serviceWorker' in navigator) {
