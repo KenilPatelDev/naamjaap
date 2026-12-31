@@ -42,12 +42,24 @@ function cleanEnv(val) {
   return s;
 }
 
+function normalizePrivateKey(raw) {
+  let pk = cleanEnv(raw).replace(/\\\\n/g, '\n').replace(/\\n/g, '\n').replace(/\r\n/g, '\n');
+  const m = pk.match(/-----BEGIN ([A-Z ]+)-----([\s\S]+?)-----END \1-----/);
+  if (m) {
+    const label = m[1];
+    const b64 = m[2].replace(/\s+/g, '');
+    const wrapped = (b64.match(/.{1,64}/g) || [b64]).join('\n');
+    pk = `-----BEGIN ${label}-----\n${wrapped}\n-----END ${label}-----\n`;
+  }
+  return pk;
+}
+
 function getServiceAccount() {
   const rawJson = cleanEnv(process.env.FIREBASE_SERVICE_ACCOUNT);
   if (rawJson) {
     try {
       const parsed = JSON.parse(rawJson);
-      if (parsed.private_key) parsed.private_key = parsed.private_key.replace(/\\n/g, '\n');
+      if (parsed.private_key) parsed.private_key = normalizePrivateKey(parsed.private_key);
       return parsed;
     } catch (e) {
       return null;
@@ -55,7 +67,7 @@ function getServiceAccount() {
   }
   const projectId = cleanEnv(process.env.FIREBASE_PROJECT_ID);
   const clientEmail = cleanEnv(process.env.FIREBASE_CLIENT_EMAIL);
-  const privateKey = cleanEnv(process.env.FIREBASE_PRIVATE_KEY).replace(/\\n/g, '\n');
+  const privateKey = normalizePrivateKey(process.env.FIREBASE_PRIVATE_KEY);
   if (projectId && clientEmail && privateKey) {
     return { projectId, clientEmail, privateKey };
   }
@@ -221,42 +233,50 @@ async function verifyBearerToken(req) {
 }
 
 module.exports = async function handler(req, res) {
-  if (req.method === 'GET') {
-    return res.status(200).json({
-      ok: true,
-      ready: Boolean(getServiceAccount()) && hasMailTransport(),
-      firebaseAdmin: Boolean(getServiceAccount()),
-      resend: Boolean(cleanEnv(process.env.RESEND_API_KEY)),
-      smtp: Boolean(cleanEnv(process.env.SMTP_HOST) && cleanEnv(process.env.SMTP_USER) && cleanEnv(process.env.SMTP_PASS)),
-      hasEmailFrom: Boolean(cleanEnv(process.env.EMAIL_FROM || process.env.SMTP_USER)),
-      appUrl: resolveAppBaseUrl(req)
-    });
-  }
-  if (req.method !== 'POST') {
-    res.setHeader('Allow', 'GET, POST');
-    return res.status(405).json({ ok: false, error: 'Method not allowed' });
-  }
-
-  if (!initAdmin() || !hasMailTransport()) {
-    return res.status(501).json({
-      ok: false,
-      fallback: true,
-      code: 'not_configured',
-      error: 'Custom email server is not configured.'
-    });
-  }
-
-  let body = req.body;
-  if (typeof body === 'string') {
-    try { body = JSON.parse(body); } catch { body = {}; }
-  }
-  body = body && typeof body === 'object' ? body : {};
-
-  const type = String(body.type || '');
-  const appBaseUrl = resolveAppBaseUrl(req);
-  const ip = String(req.headers['x-forwarded-for'] || 'unknown').split(',')[0].trim();
-
   try {
+    if (req.method === 'GET') {
+      let adminInitOk = false;
+      let adminInitError = '';
+      try {
+        adminInitOk = Boolean(initAdmin());
+      } catch (initErr) {
+        adminInitError = String(initErr && initErr.message ? initErr.message : 'init failed').slice(0, 140);
+      }
+      return res.status(200).json({
+        ok: true,
+        ready: adminInitOk && hasMailTransport(),
+        firebaseAdmin: adminInitOk,
+        ...(adminInitError ? { adminInitError } : {}),
+        resend: Boolean(cleanEnv(process.env.RESEND_API_KEY)),
+        smtp: Boolean(cleanEnv(process.env.SMTP_HOST) && cleanEnv(process.env.SMTP_USER) && cleanEnv(process.env.SMTP_PASS)),
+        hasEmailFrom: Boolean(cleanEnv(process.env.EMAIL_FROM || process.env.SMTP_USER)),
+        appUrl: resolveAppBaseUrl(req)
+      });
+    }
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'GET, POST');
+      return res.status(405).json({ ok: false, error: 'Method not allowed' });
+    }
+
+    if (!initAdmin() || !hasMailTransport()) {
+      return res.status(501).json({
+        ok: false,
+        fallback: true,
+        code: 'not_configured',
+        error: 'Custom email server is not configured.'
+      });
+    }
+
+    let body = req.body;
+    if (typeof body === 'string') {
+      try { body = JSON.parse(body); } catch { body = {}; }
+    }
+    body = body && typeof body === 'object' ? body : {};
+
+    const type = String(body.type || '');
+    const appBaseUrl = resolveAppBaseUrl(req);
+    const ip = String(req.headers['x-forwarded-for'] || 'unknown').split(',')[0].trim();
+
     if (type === 'verifyEmail') {
       const decoded = await verifyBearerToken(req);
       if (!decoded || !decoded.email) {
@@ -387,7 +407,7 @@ module.exports = async function handler(req, res) {
     return res.status(500).json({
       ok: false,
       code: (err && err.code) || 'internal_error',
-      error: 'Could not send email.'
+      error: String(err && err.message ? err.message : 'Could not send email.').slice(0, 220)
     });
   }
 };
