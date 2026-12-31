@@ -54,14 +54,45 @@ function normalizePrivateKey(raw) {
   return pk;
 }
 
+function parseServiceAccountRaw(rawJson) {
+  try {
+    return JSON.parse(rawJson);
+  } catch (e1) {
+    // Recover from escaped quotes (\"...\") or literal unescaped newlines inside JSON string values
+    const candidates = [
+      rawJson.replace(/\r?\n/g, '\\n'),
+      rawJson.replace(/\\"/g, '"'),
+      rawJson.replace(/\\"/g, '"').replace(/\r?\n/g, '\\n')
+    ];
+    for (const c of candidates) {
+      try { return JSON.parse(c); } catch (e2) {}
+    }
+    // Regex fallback for the 3 required cert fields if pasted JSON had unescaped line breaks
+    const projMatch = rawJson.match(/"project_id"\s*:\s*"([^"]+)"/);
+    const emailMatch = rawJson.match(/"client_email"\s*:\s*"([^"]+)"/);
+    const pkMatch = rawJson.match(/"private_key"\s*:\s*"([\s\S]*?-----END [A-Z ]+-----[\\rn\s]*)"/);
+    if (projMatch && emailMatch && pkMatch) {
+      return {
+        project_id: projMatch[1],
+        client_email: emailMatch[1],
+        private_key: pkMatch[1]
+      };
+    }
+    throw e1;
+  }
+}
+
+let lastServiceAccountError = '';
 function getServiceAccount() {
+  lastServiceAccountError = '';
   const rawJson = cleanEnv(process.env.FIREBASE_SERVICE_ACCOUNT);
   if (rawJson) {
     try {
-      const parsed = JSON.parse(rawJson);
-      if (parsed.private_key) parsed.private_key = normalizePrivateKey(parsed.private_key);
+      const parsed = parseServiceAccountRaw(rawJson);
+      if (parsed && parsed.private_key) parsed.private_key = normalizePrivateKey(parsed.private_key);
       return parsed;
     } catch (e) {
+      lastServiceAccountError = `FIREBASE_SERVICE_ACCOUNT parse failed: ${String(e && e.message ? e.message : 'invalid JSON')}`.slice(0, 140);
       return null;
     }
   }
@@ -239,6 +270,7 @@ module.exports = async function handler(req, res) {
       let adminInitError = '';
       try {
         adminInitOk = Boolean(initAdmin());
+        if (!adminInitOk && lastServiceAccountError) adminInitError = lastServiceAccountError;
       } catch (initErr) {
         adminInitError = String(initErr && initErr.message ? initErr.message : 'init failed').slice(0, 140);
       }
@@ -246,6 +278,8 @@ module.exports = async function handler(req, res) {
         ok: true,
         ready: adminInitOk && hasMailTransport(),
         firebaseAdmin: adminInitOk,
+        hasServiceAccountJson: Boolean(cleanEnv(process.env.FIREBASE_SERVICE_ACCOUNT)),
+        hasFirebaseIndividualVars: Boolean(cleanEnv(process.env.FIREBASE_PROJECT_ID) && cleanEnv(process.env.FIREBASE_CLIENT_EMAIL) && cleanEnv(process.env.FIREBASE_PRIVATE_KEY)),
         ...(adminInitError ? { adminInitError } : {}),
         resend: Boolean(cleanEnv(process.env.RESEND_API_KEY)),
         smtp: Boolean(cleanEnv(process.env.SMTP_HOST) && cleanEnv(process.env.SMTP_USER) && cleanEnv(process.env.SMTP_PASS)),
