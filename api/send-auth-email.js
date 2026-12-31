@@ -34,18 +34,30 @@ function checkRateLimit(key) {
   return true;
 }
 
-function getServiceAccount() {
-  if (process.env.FIREBASE_SERVICE_ACCOUNT) {
-    const parsed = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
-    if (parsed.private_key) parsed.private_key = parsed.private_key.replace(/\\n/g, '\n');
-    return parsed;
+function cleanEnv(val) {
+  const s = String(val || '').trim();
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    return s.slice(1, -1).trim();
   }
-  if (process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_CLIENT_EMAIL && process.env.FIREBASE_PRIVATE_KEY) {
-    return {
-      projectId: process.env.FIREBASE_PROJECT_ID,
-      clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-      privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n')
-    };
+  return s;
+}
+
+function getServiceAccount() {
+  const rawJson = cleanEnv(process.env.FIREBASE_SERVICE_ACCOUNT);
+  if (rawJson) {
+    try {
+      const parsed = JSON.parse(rawJson);
+      if (parsed.private_key) parsed.private_key = parsed.private_key.replace(/\\n/g, '\n');
+      return parsed;
+    } catch (e) {
+      return null;
+    }
+  }
+  const projectId = cleanEnv(process.env.FIREBASE_PROJECT_ID);
+  const clientEmail = cleanEnv(process.env.FIREBASE_CLIENT_EMAIL);
+  const privateKey = cleanEnv(process.env.FIREBASE_PRIVATE_KEY).replace(/\\n/g, '\n');
+  if (projectId && clientEmail && privateKey) {
+    return { projectId, clientEmail, privateKey };
   }
   return null;
 }
@@ -58,15 +70,19 @@ function initAdmin() {
 }
 
 function hasMailTransport() {
+  const resendKey = cleanEnv(process.env.RESEND_API_KEY);
+  const emailFrom = cleanEnv(process.env.EMAIL_FROM || process.env.SMTP_USER);
+  if (resendKey && emailFrom) return true;
   return Boolean(
-    process.env.RESEND_API_KEY ||
-    (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS)
+    cleanEnv(process.env.SMTP_HOST) &&
+    cleanEnv(process.env.SMTP_USER) &&
+    cleanEnv(process.env.SMTP_PASS)
   );
 }
 
 function resolveAppBaseUrl(req) {
   const raw =
-    process.env.APP_URL ||
+    cleanEnv(process.env.APP_URL) ||
     (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '') ||
     (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '') ||
     (req.headers.host ? `${req.headers['x-forwarded-proto'] || 'https'}://${req.headers.host}` : '');
@@ -148,15 +164,16 @@ function buildEmailMarkup({ subject, preheader, badge, title, bodyHtml, ctaLabel
 }
 
 async function deliverMail({ to, subject, text, html }) {
-  const from = process.env.EMAIL_FROM || process.env.SMTP_USER;
+  const from = cleanEnv(process.env.EMAIL_FROM || process.env.SMTP_USER);
   if (!from) throw new Error('EMAIL_FROM environment variable is not set.');
-  const replyTo = process.env.EMAIL_REPLY_TO || undefined;
+  const replyTo = cleanEnv(process.env.EMAIL_REPLY_TO) || undefined;
 
-  if (process.env.RESEND_API_KEY) {
+  const resendKey = cleanEnv(process.env.RESEND_API_KEY);
+  if (resendKey) {
     const resp = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+        Authorization: `Bearer ${resendKey}`,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
@@ -175,14 +192,14 @@ async function deliverMail({ to, subject, text, html }) {
     return;
   }
 
-  const port = Number(process.env.SMTP_PORT || 465);
+  const port = Number(cleanEnv(process.env.SMTP_PORT) || 465);
   const transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
+    host: cleanEnv(process.env.SMTP_HOST),
     port,
     secure: port === 465,
     auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASS
+      user: cleanEnv(process.env.SMTP_USER),
+      pass: cleanEnv(process.env.SMTP_PASS)
     }
   });
   await transporter.sendMail({
@@ -204,8 +221,19 @@ async function verifyBearerToken(req) {
 }
 
 module.exports = async function handler(req, res) {
+  if (req.method === 'GET') {
+    return res.status(200).json({
+      ok: true,
+      ready: Boolean(getServiceAccount()) && hasMailTransport(),
+      firebaseAdmin: Boolean(getServiceAccount()),
+      resend: Boolean(cleanEnv(process.env.RESEND_API_KEY)),
+      smtp: Boolean(cleanEnv(process.env.SMTP_HOST) && cleanEnv(process.env.SMTP_USER) && cleanEnv(process.env.SMTP_PASS)),
+      hasEmailFrom: Boolean(cleanEnv(process.env.EMAIL_FROM || process.env.SMTP_USER)),
+      appUrl: resolveAppBaseUrl(req)
+    });
+  }
   if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
+    res.setHeader('Allow', 'GET, POST');
     return res.status(405).json({ ok: false, error: 'Method not allowed' });
   }
 
