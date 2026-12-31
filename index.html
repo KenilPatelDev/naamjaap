@@ -517,7 +517,7 @@ header{
   grid-template-columns:1fr 1fr;
   grid-template-rows:auto auto;
   gap:7px;
-  margin:0 var(--side) 8px;
+  margin:8px var(--side) 8px;
   flex-shrink:0;
 }
 .stat{
@@ -588,35 +588,9 @@ header{
 .bead.guru{width:15px;height:15px;
   background:radial-gradient(circle at 38% 32%,#FF8020,#7a1515);
   border-color:var(--saffron);box-shadow:0 0 8px rgba(255,107,0,0.55);}
-#tabJaap.beads-open .beads-wrap,
-#tabJaap:has(#beadsWrap.expanded) .beads-wrap{
-  flex:0 1 auto;min-height:0;display:flex;flex-direction:column;
-}
-#tabJaap.beads-open .beads-toggle,
-#tabJaap:has(#beadsWrap.expanded) .beads-toggle{flex-shrink:0;}
-#tabJaap.beads-open .beads-body,
-#tabJaap:has(#beadsWrap.expanded) .beads-body{flex:1 1 auto;min-height:0;overflow:hidden;}
-#tabJaap.beads-open .beads-inner,
-#tabJaap:has(#beadsWrap.expanded) .beads-inner{height:100%;overflow-y:auto;}
-#tabJaap.beads-open .tap-zone,
-#tabJaap:has(#beadsWrap.expanded) .tap-zone{
-  width:clamp(124px,min(36vw,20vh),182px);
-  height:clamp(124px,min(36vw,20vh),182px);
-  margin:2px auto 6px;
-}
-#tabJaap.beads-open .circle-btn,
-#tabJaap:has(#beadsWrap.expanded) .circle-btn{padding:14px 10px 8px;}
-#tabJaap.beads-open .big-num,
-#tabJaap:has(#beadsWrap.expanded) .big-num{font-size:clamp(32px,min(9.5vw,5.2vh),46px);}
-#tabJaap.beads-open .stats,
-#tabJaap:has(#beadsWrap.expanded) .stats{gap:5px;margin:0 var(--side) 6px;}
-#tabJaap.beads-open .stat,
-#tabJaap:has(#beadsWrap.expanded) .stat{padding:6px 8px;}
-#tabJaap.beads-open .stat-v,
-#tabJaap:has(#beadsWrap.expanded) .stat-v{font-size:17px;}
 
 /* ── BUTTONS ── */
-.btns{display:flex;gap:8px;margin:0 var(--side) 6px;flex-shrink:0;align-items:stretch;}
+.btns{display:flex;gap:8px;margin:0 var(--side) 8px;flex-shrink:0;align-items:stretch;}
 .btn{flex:1;padding:11px 4px;border:none;border-radius:14px;
   font-family:'Cinzel',serif;font-size:11px;font-weight:600;letter-spacing:1.5px;
   cursor:pointer;transition:all 0.18s;-webkit-user-select:none;user-select:none;
@@ -2883,7 +2857,6 @@ function toggleBeads() {
   const btn = document.getElementById('beadsToggleBtn');
   if (!wrap) return;
   const isOpen = wrap.classList.toggle('expanded');
-  document.getElementById('tabJaap')?.classList.toggle('beads-open', isOpen);
   if (btn) btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
   safeSet('nj_beads_open', isOpen ? '1' : '0');
 }
@@ -2894,7 +2867,6 @@ function initBeadsCollapse() {
   if (!wrap) return;
   const open = safeGet('nj_beads_open', '0') === '1';
   wrap.classList.toggle('expanded', open);
-  document.getElementById('tabJaap')?.classList.toggle('beads-open', open);
   if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
 }
 
