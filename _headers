@@ -1,0 +1,8 @@
+/index.html
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/naam-jaap-counter-web.sw.js
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/naam-jaap-counter-web.manifest.json
+  Cache-Control: no-cache, no-store, must-revalidate
