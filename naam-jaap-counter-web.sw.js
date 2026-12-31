@@ -1,8 +1,12 @@
-const CACHE_NAME = 'naam-jaap-v15';
+const CACHE_NAME = 'naam-jaap-v16';
 const ASSETS = [
   './',
   './index.html',
-  './naam-jaap-counter-web.manifest.json'
+  './naam-jaap-counter-web.manifest.json',
+  './assets/icons/om-icon.svg?v=2',
+  './assets/icons/om-icon-180.png?v=2',
+  './assets/icons/om-icon-192.png?v=2',
+  './assets/icons/om-icon-512.png?v=2'
 ];
 
 self.addEventListener('install', event => {
