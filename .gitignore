@@ -4,3 +4,4 @@ node_modules/
 .codex/
 .env
 .env.*
+vercel.env
