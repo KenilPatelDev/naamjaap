@@ -1028,9 +1028,10 @@ header{
 .user-panel::-webkit-scrollbar{display:none;}
 .user-sheet{display:flex;flex-direction:column;gap:10px;flex:1 0 auto;}
 #authChoose,#authForm,#authForgot{margin:auto 0;}
-#authSettings,#authMyAccount,#authExperience,#authShare,#emailChange{flex:1 0 auto;}
+#authSettings,#authMyAccount,#authExperience,#authShare,#emailChange,#authEditProfile{flex:1 0 auto;}
 #authSettings .share-card,#authShare .share-card{margin:auto 0;}
-#authSettings .account-actions-row,#authMyAccount .ss-close,#authExperience .ss-close,#authShare .ss-close,#emailChange .ss-close{margin-top:auto;}
+#authSettings .account-actions-row,#authMyAccount .ss-close,#authExperience .ss-close,#authShare .ss-close,#emailChange .ss-close,#authEditProfile .ss-close{margin-top:auto;}
+.auth-name-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
 #authExperience .exp-row{
   border-color:rgba(var(--accentRGB),0.22);
   background:linear-gradient(145deg,rgba(var(--accentRGB),0.08),rgba(var(--accentRGB),0.04));
@@ -1708,6 +1709,10 @@ header{
 
         <!-- Auth Form -->
         <div class="exp-section" id="authForm" style="display:none;">
+          <div class="auth-name-row" id="authNameRow" style="display:none;">
+            <input class="cinput" id="authFirstName" type="text" placeholder="First Name" autocomplete="given-name" maxlength="40">
+            <input class="cinput" id="authLastName" type="text" placeholder="Last Name" autocomplete="family-name" maxlength="40">
+          </div>
           <input class="cinput" id="authEmail" type="email" placeholder="Email">
           <div class="pw-field">
             <input class="cinput" id="authPass" type="password" placeholder="Password">
@@ -1777,6 +1782,15 @@ header{
         <!-- My Account -->
         <div class="exp-section" id="authMyAccount" style="display:none;">
           <div class="auth-hint">Account settings</div>
+          <div class="profile-card">
+            <div class="pc-setting">
+              <div class="pc-meta">
+                <div class="pc-title">PROFILE</div>
+                <div class="pc-sub" id="myAccProfileName">Add your name</div>
+              </div>
+              <button class="exp-btn" onclick="openEditProfile()">Edit Profile</button>
+            </div>
+          </div>
           <div class="profile-card">
             <div class="pc-setting">
               <div class="pc-meta">
@@ -1932,6 +1946,21 @@ header{
             <button class="exp-btn primary" id="emailChangeBtn" onclick="authChangeEmail()">Send Verification Link</button>
           </div>
           <button class="ss-close" onclick="closeEmailChange()">Back</button>
+        </div>
+
+        <!-- Edit Profile -->
+        <div class="exp-section" id="authEditProfile" style="display:none;">
+          <div class="auth-hint">Edit profile details</div>
+          <div class="profile-card" style="gap:10px;padding:14px;">
+            <div class="pc-title">YOUR NAME</div>
+            <div class="pc-sub">This name is shown on your profile across your synced devices.</div>
+            <input class="cinput" id="editFirstName" type="text" placeholder="First Name" autocomplete="given-name" maxlength="40">
+            <input class="cinput" id="editLastName" type="text" placeholder="Last Name" autocomplete="family-name" maxlength="40">
+            <div class="auth-error" id="editProfileError" style="display:none;"></div>
+            <div class="auth-success" id="editProfileSuccess" style="display:none;"></div>
+            <button class="exp-btn primary" id="editProfileBtn" onclick="saveProfileDetails()">Save Changes</button>
+          </div>
+          <button class="ss-close" onclick="openMyAccount()">Back</button>
         </div>
       </div>
     </section>
@@ -4219,6 +4248,7 @@ async function initFirebase() {
       safeSet('nj_last_uid', curUser.uid);
       FB.user = null;
       FB.unverifiedUser = curUser;
+      clearUserProfile();
 
       stopCloudPull();
       setAuthUI(false, 'Guest');
@@ -4242,7 +4272,8 @@ async function initFirebase() {
     if (FB.user) {
       safeSet('nj_last_uid', FB.user.uid);
       safeSet('nj_last_verified', '1');
-      setAuthUI(true, FB.user.email || 'Signed In');
+      loadLocalProfile(FB.user);
+      setAuthUI(true, getAuthDisplayLabel(FB.user));
       showAuthSettings();
       updateCloudPullState();
       // Ensure first pull completes before we push any merges (online-only).
@@ -4257,6 +4288,7 @@ async function initFirebase() {
       completeStartupOverlay();
     } else {
       stopCloudPull();
+      clearUserProfile();
       setAuthUI(false, 'Guest');
       HCloud = {};
       HMCloud = {};
@@ -5021,7 +5053,54 @@ function ensureVerifyResendCooldownApplied() {
   update();
   verifyResendCooldownTimer = setInterval(update, 1000);
 }
-const ACCOUNT_SUBPAGES = ['authChoose', 'authForm', 'authForgot', 'authSettings', 'authMyAccount', 'authExperience', 'authShare', 'emailChange'];
+const ACCOUNT_SUBPAGES = ['authChoose', 'authForm', 'authForgot', 'authSettings', 'authMyAccount', 'authExperience', 'authShare', 'emailChange', 'authEditProfile'];
+const PROFILE_KEY = 'nj_profile';
+let PROFILE = { firstName: '', lastName: '' };
+
+function getFullProfileName() {
+  return [PROFILE.firstName, PROFILE.lastName].map(s => String(s || '').trim()).filter(Boolean).join(' ');
+}
+function getAuthDisplayLabel(user = FB.user) {
+  const full = getFullProfileName();
+  if (full) return full;
+  if (user && user.displayName) return String(user.displayName).trim();
+  return (user && user.email) ? user.email : 'Signed In';
+}
+function saveLocalProfile() {
+  try { safeSet(PROFILE_KEY, JSON.stringify(PROFILE)); } catch(e) {}
+}
+function loadLocalProfile(user = FB.user) {
+  let loaded = null;
+  try {
+    const raw = JSON.parse(safeGet(PROFILE_KEY, 'null'));
+    if (raw && typeof raw === 'object') loaded = raw;
+  } catch(e) {}
+  if (loaded && (loaded.firstName || loaded.lastName)) {
+    PROFILE = {
+      firstName: String(loaded.firstName || '').trim(),
+      lastName: String(loaded.lastName || '').trim()
+    };
+  } else if (user && user.displayName) {
+    const parts = String(user.displayName).trim().split(/\s+/);
+    PROFILE = {
+      firstName: parts[0] || '',
+      lastName: parts.slice(1).join(' ')
+    };
+  }
+  applyProfileUI();
+}
+function clearUserProfile() {
+  PROFILE = { firstName: '', lastName: '' };
+  safeRemove(PROFILE_KEY);
+  applyProfileUI();
+}
+function applyProfileUI() {
+  const full = getFullProfileName();
+  const nameEl = document.getElementById('myAccProfileName');
+  if (nameEl) nameEl.textContent = full || 'Add your first and last name.';
+  if (isLoggedIn()) setAuthUI(true, getAuthDisplayLabel(FB.user));
+}
+
 function showAccountSubpage(activeId) {
   ACCOUNT_SUBPAGES.forEach(id => {
     const el = document.getElementById(id);
@@ -5031,6 +5110,12 @@ function showAccountSubpage(activeId) {
 function showAuthChoose() { showAccountSubpage('authChoose'); }
 function selectAuthMode(mode) {
   showAccountSubpage('authForm');
+  const nameRow = document.getElementById('authNameRow');
+  if (nameRow) nameRow.style.display = (mode === 'signup') ? '' : 'none';
+  const fInp = document.getElementById('authFirstName');
+  const lInp = document.getElementById('authLastName');
+  if (fInp) fInp.value = '';
+  if (lInp) lInp.value = '';
   document.getElementById('authEmail').value = '';
   document.getElementById('authPass').value = '';
   setInlineError('authPassSpaceErr','');
@@ -5047,7 +5132,51 @@ function showAuthSettings() {
   updateProfileCards();
   drawShareCard();
 }
-function openMyAccount() { showAccountSubpage('authMyAccount'); }
+function openMyAccount() {
+  applyProfileUI();
+  showAccountSubpage('authMyAccount');
+}
+function openEditProfile() {
+  if (!isLoggedIn()) { showNotice('Please sign in first.'); return; }
+  showAccountSubpage('authEditProfile');
+  setInlineError('editProfileError', '');
+  const succ = document.getElementById('editProfileSuccess');
+  if (succ) { succ.style.display = 'none'; succ.textContent = ''; }
+  const fEl = document.getElementById('editFirstName');
+  const lEl = document.getElementById('editLastName');
+  if (fEl) fEl.value = PROFILE.firstName || '';
+  if (lEl) lEl.value = PROFILE.lastName || '';
+}
+async function saveProfileDetails() {
+  if (!isLoggedIn() || !FB.user) { showNotice('Please sign in first.'); return; }
+  const firstName = (document.getElementById('editFirstName')?.value || '').trim();
+  const lastName = (document.getElementById('editLastName')?.value || '').trim();
+  const succ = document.getElementById('editProfileSuccess');
+  if (succ) { succ.style.display = 'none'; succ.textContent = ''; }
+  if (!firstName) { setInlineError('editProfileError', 'Please enter your first name.'); return; }
+  setInlineError('editProfileError', '');
+  const btn = document.getElementById('editProfileBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+  try {
+    PROFILE = { firstName, lastName };
+    const fullName = getFullProfileName();
+    saveLocalProfile();
+    applyProfileUI();
+    await FB.user.updateProfile({ displayName: fullName }).catch(() => {});
+    await FB.db.collection('users').doc(FB.user.uid).set({
+      profile: PROFILE,
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    }, { merge: true });
+    if (succ) {
+      succ.textContent = 'Profile updated.';
+      succ.style.display = '';
+    }
+  } catch (e) {
+    setInlineError('editProfileError', 'Could not save profile right now. Please try again.');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Save Changes'; }
+  }
+}
 function backToAuthSettings() { showAuthSettings(); }
 function openEmailChange() {
   showAccountSubpage('emailChange');
@@ -5337,6 +5466,7 @@ async function authLogout() {
     safeSet('nj_offline_logout', '1');
   }
   await FB.auth.signOut();
+  clearUserProfile();
   showAuthChoose();
   setAuthUI(false, 'Guest');
   closeUserPanel();
@@ -5403,8 +5533,11 @@ async function authSignIn() {
 }
 
 async function authSignUp() {
+  const firstName = (document.getElementById('authFirstName')?.value || '').trim();
+  const lastName  = (document.getElementById('authLastName')?.value || '').trim();
   const email = document.getElementById('authEmail').value.trim();
   const pass  = document.getElementById('authPass').value;
+  if (!firstName) { showNotice('Please enter your first name.'); return; }
   if (!email || !pass) { showNotice('Please enter email and password.'); return; }
   if (!isValidEmail(email)) { showNotice('Enter a valid email address (name@example.com).'); return; }
   if (/\s/.test(pass)) { setInlineError('authPassSpaceErr', 'No spaces allowed in password.'); return; }
@@ -5419,10 +5552,21 @@ async function authSignUp() {
     }
     await FB.auth.createUserWithEmailAndPassword(email, pass);
     if (FB.auth.currentUser) {
+      PROFILE = { firstName, lastName };
+      const fullName = getFullProfileName();
+      await FB.auth.currentUser.updateProfile({ displayName: fullName }).catch(() => {});
+      await FB.db.collection('users').doc(FB.auth.currentUser.uid).set({
+        email,
+        profile: PROFILE,
+        state: S,
+        experience: EXP,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      }, { merge: true }).catch(() => {});
       const customSent = await sendCustomAuthEmail('verifyEmail', {}, true);
       if (!customSent) await FB.auth.currentUser.sendEmailVerification();
       showNotice('Verification link sent. Please verify, then sign in.');
       await FB.auth.signOut();
+      clearUserProfile();
     }
   } catch(e) {
     if (e.code === 'auth/email-already-in-use') {
@@ -5535,6 +5679,17 @@ async function syncFromCloud(force=false) {
     // Reset all mantras first to avoid stale values
     MANTRAS.forEach(m => M[m] = { count:0, malas:0, total:0 });
     if (data.experience) Object.assign(EXP, data.experience);
+    if (data.profile && typeof data.profile === 'object') {
+      PROFILE = {
+        firstName: String(data.profile.firstName || '').trim(),
+        lastName: String(data.profile.lastName || '').trim()
+      };
+    } else if (FB.user.displayName) {
+      const parts = String(FB.user.displayName).trim().split(/\s+/);
+      PROFILE = { firstName: parts[0] || '', lastName: parts.slice(1).join(' ') };
+    }
+    saveLocalProfile();
+    applyProfileUI();
     if (typeof EXP.mantraLock !== 'boolean') EXP.mantraLock = false;
     EXP.theme = normalizeTheme(EXP.theme || safeGet(TK, 'night'));
     applyTheme(EXP.theme);
@@ -5607,6 +5762,9 @@ async function syncToCloud() {
     experience: EXP,
     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
   };
+  if (PROFILE.firstName || PROFILE.lastName) {
+    userDoc.profile = PROFILE;
+  }
   // Do not store per-mantra totals in user doc (history is source of truth)
   userDoc.mantras = firebase.firestore.FieldValue.delete();
   await FB.db.collection('users').doc(uid).set(userDoc, { merge:true });
